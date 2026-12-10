@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -196,9 +195,10 @@ func (p *InboxPush) bindingFor(ctx context.Context, item map[string]any, workspa
 // of the comment.
 const inboxBodyMaxRunes = 1500
 
-// buildInboxText renders the Teams message. Title and body are user/agent
-// text, so they are escaped: the message comes from a bot the reader trusts
-// and must not carry links the author smuggled in.
+// buildInboxText renders the Teams message: headline, issue title, the
+// agent's text, then the link. The title is escaped; the body keeps its
+// markdown, with mentions and links rewritten by teamsMarkdown so a link
+// can never pose as one to another site.
 func buildInboxText(item map[string]any, appURL, slug string) string {
 	title := strings.TrimSpace(stringField(item["title"]))
 	if title == "" {
@@ -207,17 +207,15 @@ func buildInboxText(item map[string]any, appURL, slug string) string {
 	var b strings.Builder
 	b.WriteString("🔔 **")
 	b.WriteString(inboxHeadline(item))
-	b.WriteString("**: ")
+	b.WriteString("**\n\n**")
 	b.WriteString(escapeMarkdown(title))
+	b.WriteString("**")
 	if body := strings.TrimSpace(stringField(item["body"])); body != "" {
-		if utf8.RuneCountInString(body) > inboxBodyMaxRunes {
-			body = string([]rune(body)[:inboxBodyMaxRunes]) + "…"
-		}
 		b.WriteString("\n\n")
-		b.WriteString(escapeMarkdown(body))
+		b.WriteString(teamsMarkdown(truncateMarkdown(body, inboxBodyMaxRunes), appURL, slug))
 	}
 	if link := inboxIssueLink(item, appURL, slug); link != "" {
-		b.WriteString("\n\n[")
+		b.WriteString("\n\n➡️ [")
 		b.WriteString(msgInboxOpen)
 		b.WriteString("](")
 		b.WriteString(link)
