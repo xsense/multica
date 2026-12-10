@@ -170,7 +170,7 @@ func (o *Outbound) deliver(ctx context.Context, e events.Event, text, kind strin
 		}
 	}()
 	var ids []string
-	for _, chunk := range chunkMarkdown(text, maxMessageChars) {
+	for _, chunk := range chunkMarkdown(teamsMarkdown(text, o.appURL, ""), maxMessageChars) {
 		id, err := sendWithRetry(ctx, func(ctx context.Context) (string, error) {
 			return conn.SendMessage(ctx, target.ServiceURL, target.ConversationID, chunk, "")
 		})
